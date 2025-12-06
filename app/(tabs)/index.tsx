@@ -1,98 +1,129 @@
-import { Image } from 'expo-image';
-import { Platform, StyleSheet } from 'react-native';
-
-import { HelloWave } from '@/components/hello-wave';
-import ParallaxScrollView from '@/components/parallax-scroll-view';
-import { ThemedText } from '@/components/themed-text';
-import { ThemedView } from '@/components/themed-view';
-import { Link } from 'expo-router';
+import { Audio } from "expo-av";
+import React, { useState } from "react";
+import {
+  ActivityIndicator,
+  FlatList,
+  Image,
+  SafeAreaView,
+  StyleSheet,
+  Text,
+  TouchableOpacity,
+  View,
+} from "react-native";
+import useMusicFiles from "../../src/hooks/useMusicFiles";
 
 export default function HomeScreen() {
-  return (
-    <ParallaxScrollView
-      headerBackgroundColor={{ light: '#A1CEDC', dark: '#1D3D47' }}
-      headerImage={
-        <Image
-          source={require('@/assets/images/partial-react-logo.png')}
-          style={styles.reactLogo}
-        />
-      }>
-      <ThemedView style={styles.titleContainer}>
-        <ThemedText type="title">Welcome!</ThemedText>
-        <HelloWave />
-      </ThemedView>
-      <ThemedView style={styles.stepContainer}>
-        <ThemedText type="subtitle">Step 1: Try it</ThemedText>
-        <ThemedText>
-          Edit <ThemedText type="defaultSemiBold">app/(tabs)/index.tsx</ThemedText> to see changes.
-          Press{' '}
-          <ThemedText type="defaultSemiBold">
-            {Platform.select({
-              ios: 'cmd + d',
-              android: 'cmd + m',
-              web: 'F12',
-            })}
-          </ThemedText>{' '}
-          to open developer tools.
-        </ThemedText>
-      </ThemedView>
-      <ThemedView style={styles.stepContainer}>
-        <Link href="/modal">
-          <Link.Trigger>
-            <ThemedText type="subtitle">Step 2: Explore</ThemedText>
-          </Link.Trigger>
-          <Link.Preview />
-          <Link.Menu>
-            <Link.MenuAction title="Action" icon="cube" onPress={() => alert('Action pressed')} />
-            <Link.MenuAction
-              title="Share"
-              icon="square.and.arrow.up"
-              onPress={() => alert('Share pressed')}
-            />
-            <Link.Menu title="More" icon="ellipsis">
-              <Link.MenuAction
-                title="Delete"
-                icon="trash"
-                destructive
-                onPress={() => alert('Delete pressed')}
-              />
-            </Link.Menu>
-          </Link.Menu>
-        </Link>
+  const { tracks } = useMusicFiles();
+  const [sound, setSound] = useState<Audio.Sound | null>(null);
+  const [playingIndex, setPlayingIndex] = useState<number>(-1);
+  const [isPlaying, setIsPlaying] = useState(false);
 
-        <ThemedText>
-          {`Tap the Explore tab to learn more about what's included in this starter app.`}
-        </ThemedText>
-      </ThemedView>
-      <ThemedView style={styles.stepContainer}>
-        <ThemedText type="subtitle">Step 3: Get a fresh start</ThemedText>
-        <ThemedText>
-          {`When you're ready, run `}
-          <ThemedText type="defaultSemiBold">npm run reset-project</ThemedText> to get a fresh{' '}
-          <ThemedText type="defaultSemiBold">app</ThemedText> directory. This will move the current{' '}
-          <ThemedText type="defaultSemiBold">app</ThemedText> to{' '}
-          <ThemedText type="defaultSemiBold">app-example</ThemedText>.
-        </ThemedText>
-      </ThemedView>
-    </ParallaxScrollView>
+  async function playTrack(index: number) {
+    // Dừng bài cũ nếu đang phát
+    if (sound) await sound.unloadAsync();
+
+    const { sound: newSound } = await Audio.Sound.createAsync(
+      { uri: tracks[index].url },
+      { shouldPlay: true }
+    );
+    setSound(newSound);
+    setPlayingIndex(index);
+    setIsPlaying(true);
+
+    newSound.setOnPlaybackStatusUpdate((status) => {
+      if (status.isLoaded && status.didJustFinish) {
+        setIsPlaying(false);
+      }
+    });
+  }
+
+  async function togglePlayPause() {
+    if (sound) {
+      if (isPlaying) await sound.pauseAsync();
+      else await sound.playAsync();
+      setIsPlaying(!isPlaying);
+    }
+  }
+
+  if (tracks.length === 0) {
+    return (
+      <View style={styles.loading}>
+        <ActivityIndicator size="large" color="#1DB954" />
+        <Text style={styles.loadingText}>Đang tải nhạc của bạn...</Text>
+      </View>
+    );
+  }
+
+  return (
+    <SafeAreaView style={styles.container}>
+      <Text style={styles.title}>Thư viện nhạc ({tracks.length} bài)</Text>
+      <FlatList
+        data={tracks}
+        keyExtractor={(item) => item.id}
+        renderItem={({ item, index }) => (
+          <TouchableOpacity
+            style={styles.trackItem}
+            onPress={() => playTrack(index)}
+          >
+            <Image
+              source={require("../../assets/images/icon.png")}
+              style={styles.artwork}
+            />
+            <View style={styles.info}>
+              <Text style={styles.trackTitle} numberOfLines={1}>
+                {item.title}
+              </Text>
+              <Text style={styles.artist}>Local file</Text>
+            </View>
+            {playingIndex === index && (
+              <Text style={{ marginRight: 15, color: "#1DB954" }}>
+                {isPlaying ? "▶" : "❚❚"}
+              </Text>
+            )}
+          </TouchableOpacity>
+        )}
+      />
+      {playingIndex !== -1 && (
+        <View style={styles.miniPlayer}>
+          <Text style={{ color: "#fff", flex: 1 }} numberOfLines={1}>
+            {tracks[playingIndex].title}
+          </Text>
+          <TouchableOpacity onPress={togglePlayPause}>
+            <Text style={{ fontSize: 24, marginHorizontal: 20 }}>
+              {isPlaying ? "❚❚" : "▶"}
+            </Text>
+          </TouchableOpacity>
+        </View>
+      )}
+    </SafeAreaView>
   );
 }
 
 const styles = StyleSheet.create({
-  titleContainer: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    gap: 8,
+  container: { flex: 1, backgroundColor: "#121212" },
+  loading: {
+    flex: 1,
+    justifyContent: "center",
+    alignItems: "center",
+    backgroundColor: "#121212",
   },
-  stepContainer: {
-    gap: 8,
-    marginBottom: 8,
+  loadingText: { color: "#fff", marginTop: 20, fontSize: 16 },
+  title: {
+    fontSize: 28,
+    fontWeight: "bold",
+    color: "#fff",
+    textAlign: "center",
+    marginVertical: 20,
   },
-  reactLogo: {
-    height: 178,
-    width: 290,
-    bottom: 0,
-    left: 0,
-    position: 'absolute',
+  trackItem: { flexDirection: "row", padding: 15, alignItems: "center" },
+  artwork: { width: 56, height: 56, borderRadius: 8, backgroundColor: "#333" },
+  info: { marginLeft: 15, flex: 1 },
+  trackTitle: { color: "#fff", fontSize: 17, fontWeight: "600" },
+  artist: { color: "#aaa", fontSize: 14 },
+  miniPlayer: {
+    backgroundColor: "#1DB954",
+    padding: 15,
+    flexDirection: "row",
+    alignItems: "center",
   },
 });
